@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -128,30 +129,18 @@
     }
   </style>
 </head>
+
 <body>
   <main class="app">
     <div class="topbar">
       <div class="controls">
-        <input
-          id="moodInput"
-          type="text"
-          value="새벽 감성 인디 발라드"
-          placeholder="분위기 / 키워드"
-        />
-        <input
-          id="apiUrlInput"
-          type="text"
-          value="http://127.0.0.1:11434/api/generate"
-          placeholder="Ollama /api/generate URL"
-        />
+        <input id="moodInput" type="text" value="새벽 감성 인디 발라드" placeholder="분위기 / 키워드" />
+        <input id="apiUrlInput" type="text" value="/ollama/api/generate" placeholder="Ollama /api/generate URL" />
       </div>
       <button id="suggestBtn" type="button">추천 (Ctrl+Space)</button>
     </div>
 
-    <textarea
-      id="lyricsArea"
-      placeholder="가사를 입력하고 Ctrl+Space 를 눌러 다음 줄 추천을 받아보세요..."
-    >창밖엔 아직 어둠이 남아 있고
+    <textarea id="lyricsArea" placeholder="가사를 입력하고 Ctrl+Space 를 눌러 다음 줄 추천을 받아보세요...">창밖엔 아직 어둠이 남아 있고
 식어버린 커피잔만 책상 위에 놓여 있네</textarea>
 
     <div class="suggestion-bar">
@@ -255,7 +244,7 @@
           return;
         }
         suggestionText.textContent = `오류: ${err.message}`;
-        statusText.textContent = "연결 실패 (CORS 또는 주소 확인)";
+        statusText.textContent = "연결 실패 (프록시 또는 주소 확인)";
       }
     }
 
@@ -307,4 +296,321 @@
     cancelBtn.addEventListener("click", clearSuggestion);
   </script>
 </body>
+
 </html>
+```[cite: 3]
+
+---
+
+## 3. 서버 배포 및 검증 스크립트 (Rocky Linux 8.10)
+
+파일을 `/usr/share/nginx/html/index.html`에 생성하고, Nginx 문법 검사·리로드 및 프록시·모델 응답을 한 번에 확인하는 전체 명령입니다.
+
+```bash
+cat <<'EOF' > /usr/share/nginx/html/index.html
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>가사 이어쓰기 (Ctrl+Space)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #0f0f11;
+      color: #e8e8ec;
+      font-family: "Consolas", "Pretendard", monospace;
+      display: flex;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      flex: 1;
+    }
+
+    input,
+    button {
+      background: #18181c;
+      color: #f0f0f4;
+      border: 1px solid #2e2e36;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 13px;
+    }
+
+    input:focus,
+    textarea:focus {
+      outline: 1px solid #7c83ff;
+      border-color: #7c83ff;
+    }
+
+    #moodInput {
+      min-width: 180px;
+      flex: 1;
+    }
+
+    #apiUrlInput {
+      min-width: 220px;
+      flex: 1.3;
+    }
+
+    button {
+      cursor: pointer;
+      background: #22232b;
+    }
+
+    button:hover {
+      background: #2c2e39;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 300px;
+      resize: vertical;
+      background: #141418;
+      color: #f2f2f6;
+      border: 1px solid #2a2a32;
+      border-radius: 8px;
+      padding: 16px;
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.7;
+    }
+
+    .suggestion-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #181920;
+      border: 1px solid #2c2e3b;
+      border-radius: 8px;
+      padding: 10px 14px;
+      min-height: 46px;
+    }
+
+    .suggestion-text {
+      color: #9fa8ff;
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .suggestion-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .hint {
+      font-size: 12px;
+      color: #8c8e9a;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="app">
+    <div class="topbar">
+      <div class="controls">
+        <input id="moodInput" type="text" value="새벽 감성 인디 발라드" placeholder="분위기 / 키워드" />
+        <input id="apiUrlInput" type="text" value="/ollama/api/generate" placeholder="Ollama /api/generate URL" />
+      </div>
+      <button id="suggestBtn" type="button">추천 (Ctrl+Space)</button>
+    </div>
+
+    <textarea id="lyricsArea" placeholder="가사를 입력하고 Ctrl+Space 를 눌러 다음 줄 추천을 받아보세요...">창밖엔 아직 어둠이 남아 있고
+식어버린 커피잔만 책상 위에 놓여 있네</textarea>
+
+    <div class="suggestion-bar">
+      <span id="suggestionText" class="suggestion-text">추천 대기 중 — Ctrl+Space를 누르세요.</span>
+      <div class="suggestion-actions">
+        <button id="acceptBtn" type="button">적용 (Tab)</button>
+        <button id="cancelBtn" type="button">취소</button>
+      </div>
+    </div>
+
+    <div class="hint">
+      <span>단축키: <strong>Ctrl+Space</strong> 추천 요청 · <strong>Tab</strong> 커서 위치에 삽입</span>
+      <span id="statusText">준비됨 (qwen2.5:1.5b)</span>
+    </div>
+  </main>
+
+  <script>
+    const MODEL = "qwen2.5:1.5b";
+    const lyricsArea = document.getElementById("lyricsArea");
+    const moodInput = document.getElementById("moodInput");
+    const apiUrlInput = document.getElementById("apiUrlInput");
+    const suggestBtn = document.getElementById("suggestBtn");
+    const acceptBtn = document.getElementById("acceptBtn");
+    const cancelBtn = document.getElementById("cancelBtn");
+    const suggestionText = document.getElementById("suggestionText");
+    const statusText = document.getElementById("statusText");
+
+    let currentSuggestion = "";
+    let abortController = null;
+
+    function buildPrompt(textBeforeCursor, mood) {
+      const recentLines = textBeforeCursor
+        .split("\n")
+        .slice(-6)
+        .join("\n")
+        .trim();
+
+      return [
+        `분위기: ${mood || "자유"}`,
+        "이전 가사:",
+        recentLines || "(비어 있음)",
+        "",
+        "위 흐름에 자연스럽게 이어질 다음 가사 1줄만 작성하세요. 설명, 따옴표, 번호, 부가 멘트는 절대 쓰지 마세요:"
+      ].join("\n");
+    }
+
+    function cleanSuggestion(raw) {
+      if (!raw) return "";
+      return raw
+        .trim()
+        .split("\n")[0]
+        .replace(/^["'“”‘’\-\*\s]+|["'“”‘’]+$/g, "")
+        .trim();
+    }
+
+    async function requestSuggestion() {
+      if (abortController) {
+        abortController.abort();
+      }
+      abortController = new AbortController();
+
+      const cursorPos = lyricsArea.selectionStart ?? lyricsArea.value.length;
+      const beforeCursor = lyricsArea.value.slice(0, cursorPos);
+      const prompt = buildPrompt(beforeCursor, moodInput.value.trim());
+      const url = apiUrlInput.value.trim();
+
+      currentSuggestion = "";
+      suggestionText.textContent = "가사 생성 중...";
+      statusText.textContent = "요청 중...";
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: abortController.signal,
+          body: JSON.stringify({
+            model: MODEL,
+            prompt,
+            stream: false,
+            keep_alive: "30m",
+            options: {
+              num_predict: 35,
+              temperature: 0.8
+            }
+          })
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        const line = cleanSuggestion(data.response || "");
+
+        currentSuggestion = line;
+        suggestionText.textContent = line || "(추천 문장을 만들지 못했습니다)";
+        statusText.textContent = "완료 (Tab으로 삽입)";
+      } catch (err) {
+        if (err.name === "AbortError") {
+          statusText.textContent = "이전 요청 취소됨";
+          return;
+        }
+        suggestionText.textContent = `오류: ${err.message}`;
+        statusText.textContent = "연결 실패 (프록시 또는 주소 확인)";
+      }
+    }
+
+    function acceptSuggestion() {
+      if (!currentSuggestion) return;
+
+      const start = lyricsArea.selectionStart ?? lyricsArea.value.length;
+      const end = lyricsArea.selectionEnd ?? start;
+      const val = lyricsArea.value;
+
+      const needLeadingNewline = start > 0 && val[start - 1] !== "\n";
+      const insertText = (needLeadingNewline ? "\n" : "") + currentSuggestion;
+
+      lyricsArea.value = val.slice(0, start) + insertText + val.slice(end);
+      const nextPos = start + insertText.length;
+      lyricsArea.focus();
+      lyricsArea.setSelectionRange(nextPos, nextPos);
+
+      currentSuggestion = "";
+      suggestionText.textContent = "삽입 완료 — 이어서 입력하거나 Ctrl+Space를 누르세요.";
+      statusText.textContent = "적용됨";
+    }
+
+    function clearSuggestion() {
+      if (abortController) {
+        abortController.abort();
+      }
+      currentSuggestion = "";
+      suggestionText.textContent = "추천 대기 중 — Ctrl+Space를 누르세요.";
+      statusText.textContent = "취소됨";
+    }
+
+    lyricsArea.addEventListener("keydown", (e) => {
+      if (e.ctrlKey && e.code === "Space") {
+        e.preventDefault();
+        requestSuggestion();
+      } else if (e.key === "Tab" && currentSuggestion) {
+        e.preventDefault();
+        acceptSuggestion();
+      }
+    });
+
+    suggestBtn.addEventListener("click", () => {
+      lyricsArea.focus();
+      requestSuggestion();
+    });
+
+    acceptBtn.addEventListener("click", acceptSuggestion);
+    cancelBtn.addEventListener("click", clearSuggestion);
+  </script>
+</body>
+
+</html>
+EOF
+
+nginx -t && systemctl reload nginx
+systemctl is-active nginx ollama
+curl -I -s http://127.0.0.1/ | head -n 5
+curl -s http://127.0.0.1/ollama/api/tags
